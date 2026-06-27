@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Task Manager</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .login-wrap { width: 100%; max-width: 380px; padding: 20px; }
+    .login-logo { text-align: center; margin-bottom: 32px; }
+    .login-logo .logo-mark {
+      width: 48px; height: 48px; background: var(--accent);
+      border-radius: 12px; display: inline-flex; align-items: center; justify-content: center;
+      font-size: 24px; color: white; margin-bottom: 12px;
+    }
+    .login-logo h1 { font-size: 22px; font-weight: 600; }
+    .login-logo p { font-size: 13px; color: var(--text2); margin-top: 4px; }
+    .login-card {
+      background: var(--bg2); border: 1px solid var(--border2);
+      border-radius: var(--radius-lg); padding: 28px;
+    }
+    .tabs { display: flex; gap: 0; margin-bottom: 24px; background: var(--bg3); border-radius: 8px; padding: 3px; }
+    .tab {
+      flex: 1; text-align: center; padding: 7px; font-size: 13px; font-weight: 500;
+      border-radius: 6px; cursor: pointer; color: var(--text2); border: none; background: none;
+      font-family: var(--font); transition: all 0.15s;
+    }
+    .tab.active { background: var(--bg2); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+    .alert-error {
+      background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.2);
+      border-radius: 8px; padding: 10px 14px; font-size: 13px; color: var(--danger);
+      margin-bottom: 16px; display: none;
+    }
+    .login-footer { text-align: center; margin-top: 20px; font-size: 12px; color: var(--text3); }
+    .btn-full { width: 100%; justify-content: center; padding: 10px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="login-wrap">
+    <div class="login-logo">
+      <div class="logo-mark">⚡</div>
+      <h1>TaskManager</h1>
+      <p>Sign in to your workspace</p>
+    </div>
+
+    <div class="login-card">
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('login')">Sign In</button>
+        <button class="tab" onclick="switchTab('register')">Register</button>
+      </div>
+
+      <div id="alert-error" class="alert-error"></div>
+
+      <!-- Login Form -->
+      <form id="login-form" onsubmit="handleLogin(event)">
+        <div class="form-group">
+          <label class="form-label">Email address</label>
+          <input type="email" id="login-email" placeholder="you@company.com" required />
+          <div class="form-error" id="err-login-email"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" id="login-password" placeholder="••••••••" required />
+          <div class="form-error" id="err-login-password"></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="login-btn">
+          <span id="login-btn-text">Sign In</span>
+        </button>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" style="display:none" onsubmit="handleRegister(event)">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input type="text" id="reg-name" placeholder="John Doe" required />
+          <div class="form-error" id="err-reg-name"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email address</label>
+          <input type="email" id="reg-email" placeholder="you@company.com" required />
+          <div class="form-error" id="err-reg-email"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input type="password" id="reg-password" placeholder="Min 6 characters" required minlength="6" />
+          <div class="form-error" id="err-reg-password"></div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Role</label>
+          <select id="reg-role">
+            <option value="Employee">Employee</option>
+            <option value="Admin">Admin</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="reg-btn">
+          <span id="reg-btn-text">Create Account</span>
+        </button>
+      </form>
+    </div>
+
+    <div class="login-footer">Task & Employee Management System</div>
+  </div>
+
+  <div id="toast-container"></div>
+  <script src="api.js"></script>
+  <script>
+    // Redirect if already logged in
+    if (getToken()) {
+      window.location.href = isAdmin() ? 'dashboard.html' : 'my-tasks.html';
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', (i===0) === (tab==='login')));
+      document.getElementById('login-form').style.display = tab === 'login' ? '' : 'none';
+      document.getElementById('register-form').style.display = tab === 'register' ? '' : 'none';
+      document.getElementById('alert-error').style.display = 'none';
+    }
+
+    function showError(msg) {
+      const el = document.getElementById('alert-error');
+      el.textContent = msg; el.style.display = 'block';
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const btn = document.getElementById('login-btn');
+      const text = document.getElementById('login-btn-text');
+      btn.disabled = true; text.textContent = 'Signing in...';
+      document.getElementById('alert-error').style.display = 'none';
+      try {
+        const data = await API.login({
+          email: document.getElementById('login-email').value,
+          password: document.getElementById('login-password').value,
+        });
+        setAuth(data.token, { name: data.name, role: data.role });
+        window.location.href = data.role === 'Admin' ? 'dashboard.html' : 'my-tasks.html';
+      } catch (err) {
+        showError(err.message || 'Invalid email or password.');
+        btn.disabled = false; text.textContent = 'Sign In';
+      }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const btn = document.getElementById('reg-btn');
+      const text = document.getElementById('reg-btn-text');
+      btn.disabled = true; text.textContent = 'Creating...';
+      document.getElementById('alert-error').style.display = 'none';
+      try {
+        const data = await API.register({
+          name: document.getElementById('reg-name').value,
+          email: document.getElementById('reg-email').value,
+          password: document.getElementById('reg-password').value,
+          role: document.getElementById('reg-role').value,
+        });
+        setAuth(data.token, { name: data.name, role: data.role });
+        window.location.href = data.role === 'Admin' ? 'dashboard.html' : 'my-tasks.html';
+      } catch (err) {
+        showError(err.message || 'Registration failed.');
+        btn.disabled = false; text.textContent = 'Create Account';
+      }
+    }
+  </script>
+</body>
+</html>

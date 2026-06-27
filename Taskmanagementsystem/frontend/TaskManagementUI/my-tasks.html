@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Tasks — Task Manager</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<script src="api.js"></script>
+<script src="layout.js"></script>
+<script>
+renderLayout('my-tasks', 'My Tasks', 'Track and update your assigned tasks');
+
+let filters = { status: '', priority: '', sortBy: 'CreatedAt', descending: true, page: 1, pageSize: 10 };
+
+function renderPage() {
+  document.getElementById('page-content').innerHTML = `
+    <div class="stat-grid" id="my-stats"></div>
+    <div class="card">
+      <div class="section-header">
+        <div class="section-title">Assigned Tasks</div>
+      </div>
+      <div class="filter-bar">
+        <select onchange="setFilter('status', this.value)">
+          <option value="">All Status</option>
+          <option value="Pending">Pending</option>
+          <option value="InProgress">In Progress</option>
+          <option value="Completed">Completed</option>
+        </select>
+        <select onchange="setFilter('priority', this.value)">
+          <option value="">All Priority</option>
+          <option value="Low">Low</option>
+          <option value="Medium">Medium</option>
+          <option value="High">High</option>
+        </select>
+        <select onchange="setFilter('sortBy', this.value)">
+          <option value="CreatedAt">Sort: Created</option>
+          <option value="DueDate">Sort: Due Date</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Priority</th>
+              <th>Status</th>
+              <th>Due Date</th>
+              <th>Update Status</th>
+            </tr>
+          </thead>
+          <tbody id="tasks-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <span class="pagination-info" id="page-info"></span>
+        <div class="pagination-btns">
+          <button class="btn btn-secondary btn-sm" id="btn-prev" onclick="changePage(-1)">← Prev</button>
+          <button class="btn btn-secondary btn-sm" id="btn-next" onclick="changePage(1)">Next →</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function loadTasks() {
+  const tbody = document.getElementById('tasks-tbody');
+  tbody.innerHTML = `<tr><td colspan="5"><div class="loading"><div class="spinner"></div> Loading...</div></td></tr>`;
+  try {
+    const data = await API.myTasks(filters);
+
+    // Update mini stats
+    const all = data.items;
+    document.getElementById('my-stats').innerHTML = `
+      <div class="stat-card">
+        <div class="stat-label">Total Assigned</div>
+        <div class="stat-value stat-accent">${data.totalCount}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Pending</div>
+        <div class="stat-value stat-warning">${all.filter(t=>t.status==='Pending').length}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">In Progress</div>
+        <div class="stat-value stat-accent">${all.filter(t=>t.status==='InProgress').length}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Completed</div>
+        <div class="stat-value stat-success">${all.filter(t=>t.status==='Completed').length}</div>
+      </div>
+    `;
+
+    if (data.items.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5"><div class="empty-state"><div class="empty-icon">✅</div><p>No tasks assigned to you</p></div></td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = data.items.map(t => `
+      <tr>
+        <td>
+          <div style="font-weight:500">${t.title}</div>
+          <div style="font-size:11px;color:var(--text2);margin-top:2px">${t.description?.slice(0,60)||''}${(t.description?.length||0)>60?'...':''}</div>
+          ${isOverdue(t) ? '<span class="overdue-tag">Overdue</span>' : ''}
+        </td>
+        <td>${priorityBadge(t.priority)}</td>
+        <td>${statusBadge(t.status)}</td>
+        <td>${formatDate(t.dueDate)}</td>
+        <td>
+          <select onchange="updateStatus(${t.id}, this.value)" style="width:140px;padding:5px 10px">
+            <option value="Pending" ${t.status==='Pending'?'selected':''}>Pending</option>
+            <option value="InProgress" ${t.status==='InProgress'?'selected':''}>In Progress</option>
+            <option value="Completed" ${t.status==='Completed'?'selected':''}>Completed</option>
+          </select>
+        </td>
+      </tr>`).join('');
+
+    document.getElementById('page-info').textContent =
+      `${(filters.page-1)*filters.pageSize+1}–${Math.min(filters.page*filters.pageSize, data.totalCount)} of ${data.totalCount}`;
+    document.getElementById('btn-prev').disabled = filters.page <= 1;
+    document.getElementById('btn-next').disabled = filters.page >= data.totalPages;
+  } catch(err) {
+    tbody.innerHTML = `<tr><td colspan="5" style="color:var(--danger);padding:20px">${err.message}</td></tr>`;
+  }
+}
+
+async function updateStatus(taskId, status) {
+  try {
+    await API.updateTaskStatus(taskId, status);
+    toast(`Status updated to ${status}`, 'success');
+    loadTasks();
+  } catch(err) {
+    toast(err.message, 'error');
+    loadTasks(); // revert UI
+  }
+}
+
+function setFilter(key, val) { filters[key] = val; filters.page = 1; loadTasks(); }
+function changePage(dir) { filters.page += dir; loadTasks(); }
+
+renderPage();
+loadTasks();
+</script>
+</body>
+</html>
